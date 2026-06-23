@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { scrollState } from '@/lib/scroll-engine'
 
-const FRAME_COUNT = 121
+const FRAME_COUNT = 240
 
 export function WorldCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -21,7 +21,7 @@ export function WorldCanvas() {
     for (let i = 1; i <= FRAME_COUNT; i++) {
       const img = new Image()
       const frameNum = String(i).padStart(3, '0')
-      img.src = `/frames/frame_${frameNum}.jpg`
+      img.src = `/vid_frames/frame_${frameNum}.jpg`
       img.onload = () => {
         loaded++
         setLoadedCount(loaded)
