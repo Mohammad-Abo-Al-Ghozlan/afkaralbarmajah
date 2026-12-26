@@ -9,15 +9,18 @@ const EASE = [0.16, 1, 0.3, 1] as const
 export function WordReveal({
   text,
   className = '',
+  wordClassName = '',
   delay = 0,
   stagger = 0.07,
   as = 'h2',
 }: {
   text: string
   className?: string
+  /** Gradient text goes here: clipping it on the parent breaks mid-animation. */
+  wordClassName?: string
   delay?: number
   stagger?: number
-  as?: 'h1' | 'h2' | 'h3' | 'p'
+  as?: 'h1' | 'h2' | 'h3' | 'p' | 'span'
 }) {
   const words = text.split(' ')
   const container: Variants = {
@@ -51,7 +54,10 @@ export function WordReveal({
           className="inline-block overflow-hidden align-bottom"
           style={{ paddingBottom: '0.08em', marginBottom: '-0.08em' }}
         >
-          <motion.span variants={child} className="inline-block">
+          <motion.span
+            variants={child}
+            className={`inline-block ${wordClassName}`}
+          >
             {w}
             {i < words.length - 1 ? '\u00A0' : ''}
           </motion.span>

@@ -1,150 +1,173 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { scrollState } from '@/lib/scroll-engine'
+import { Component, useEffect, useState, type ReactNode } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { PerformanceMonitor } from '@react-three/drei'
+import { FramePlayer } from './frame-player'
+import {
+  detectTier,
+  lowerTier,
+  pixelRatio,
+  QUALITY,
+  type Tier,
+} from './quality'
+import { World } from './world'
 
-const FRAME_COUNT = 240
+type Mode = { kind: 'detecting' } | { kind: 'live'; tier: Tier } | { kind: 'frames' }
 
-export function WorldCanvas() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const imagesRef = useRef<HTMLImageElement[]>([])
-  const [loadedCount, setLoadedCount] = useState(0)
-  const [isReady, setIsReady] = useState(false)
-  const lastFrameRef = useRef<number>(-1)
-  const requestRef = useRef<number>(0)
+class SceneBoundary extends Component<
+  { children: ReactNode; onError: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    console.error('[world] live scene failed, using the frame player', error)
+    this.props.onError()
+  }
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
-  // 1. Preload all frames
+/** Shortest gap between frames: 60 Hz runs in full, 120-165 Hz at half rate. */
+const MIN_FRAME_MS = 11
+/** Start-up work would read as a slow GPU, so judge speed only after this. */
+const WARM_UP_MS = 4000
+
+/**
+ * Drives the scene at 60-90 fps. On high-refresh displays an uncapped loop
+ * saturates integrated GPUs and leaves nothing for the browser's compositor.
+ */
+function Ticker() {
+  const advance = useThree((s) => s.advance)
   useEffect(() => {
-    let loaded = 0
-    const images: HTMLImageElement[] = []
-
-    for (let i = 1; i <= FRAME_COUNT; i++) {
-      const img = new Image()
-      const frameNum = String(i).padStart(3, '0')
-      img.src = `/vid_frames/frame_${frameNum}.jpg`
-      img.onload = () => {
-        loaded++
-        setLoadedCount(loaded)
-        if (loaded === FRAME_COUNT) {
-          setIsReady(true)
-        }
-      }
-      images.push(img)
+    let handle = 0
+    let last = 0
+    const tick = (time: number) => {
+      handle = requestAnimationFrame(tick)
+      if (time - last < MIN_FRAME_MS) return
+      last = time
+      advance(time / 1000)
     }
+    handle = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(handle)
+  }, [advance])
+  return null
+}
 
-    imagesRef.current = images
+function LiveWorld({
+  tier,
+  onFail,
+  onTooSlow,
+}: {
+  tier: Tier
+  onFail: () => void
+  onTooSlow: () => void
+}) {
+  const quality = QUALITY[tier]
+  const [still] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  const [scale, setScale] = useState(1)
+  const [ready, setReady] = useState(false)
+  const [warm, setWarm] = useState(false)
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
 
-    return () => {
-      // Clean up preloaded images if unmounted
-      images.forEach((img) => {
-        img.onload = null
-      })
-    }
-  }, [])
-
-  // 2. Handle Canvas Resize and Scroll/Render Loop
+  // A lost context takes the baked textures with it, so hand over cleanly.
   useEffect(() => {
-    const canvas = canvasRef.current
     if (!canvas) return
+    canvas.addEventListener('webglcontextlost', onFail)
+    return () => canvas.removeEventListener('webglcontextlost', onFail)
+  }, [canvas, onFail])
 
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => setWarm(true), WARM_UP_MS)
+    return () => clearTimeout(timer)
+  }, [ready])
 
-    const resizeCanvas = () => {
-      const dpr = window.devicePixelRatio || 1
-      canvas.width = window.innerWidth * dpr
-      canvas.height = window.innerHeight * dpr
-      canvas.style.width = `${window.innerWidth}px`
-      canvas.style.height = `${window.innerHeight}px`
-      ctx.scale(dpr, dpr)
-      
-      // Force redraw on resize
-      lastFrameRef.current = -1
-    }
-
-    resizeCanvas()
-    window.addEventListener('resize', resizeCanvas)
-
-    const render = () => {
-      const images = imagesRef.current
-      if (images.length === FRAME_COUNT) {
-        // Map scroll progress (0..1) to frame index (0..FRAME_COUNT-1)
-        const rawProgress = scrollState.progress
-        const frameIndex = Math.min(
-          FRAME_COUNT - 1,
-          Math.max(0, Math.floor(rawProgress * FRAME_COUNT))
-        )
-
-        const img = images[frameIndex]
-        if (img && img.complete && img.naturalWidth !== 0) {
-          const width = window.innerWidth
-          const height = window.innerHeight
-
-          const imgRatio = img.naturalWidth / img.naturalHeight
-          const screenRatio = width / height
-
-          let drawWidth = width
-          let drawHeight = height
-          let offsetX = 0
-          let offsetY = 0
-
-          // Calculate "cover" aspect ratio
-          if (screenRatio > imgRatio) {
-            drawHeight = width / imgRatio
-            offsetY = (height - drawHeight) / 2
-          } else {
-            drawWidth = height * imgRatio
-            offsetX = (width - drawWidth) / 2
-          }
-
-          // Subtle interactive parallax offset based on pointer coordinates (-1..1)
-          // Scale slightly larger to prevent showing edge gaps during parallax movement
-          const scaleFactor = 1.03
-          const scaledWidth = drawWidth * scaleFactor
-          const scaledHeight = drawHeight * scaleFactor
-          
-          // Parallax movement limits (max 15px shift)
-          const parallaxX = -scrollState.pointerX * 15
-          const parallaxY = -scrollState.pointerY * 15
-
-          // Adjust offset to center the scaled image and add parallax
-          const finalOffsetX = offsetX - (scaledWidth - drawWidth) / 2 + parallaxX
-          const finalOffsetY = offsetY - (scaledHeight - drawHeight) / 2 + parallaxY
-
-          ctx.clearRect(0, 0, width, height)
-          ctx.drawImage(img, finalOffsetX, finalOffsetY, scaledWidth, scaledHeight)
-          lastFrameRef.current = frameIndex
-        }
-      }
-
-      requestRef.current = requestAnimationFrame(render)
-    }
-
-    requestRef.current = requestAnimationFrame(render)
-
-    return () => {
-      window.removeEventListener('resize', resizeCanvas)
-      cancelAnimationFrame(requestRef.current)
-    }
-  }, [isReady])
+  const [ratio, setRatio] = useState(() =>
+    pixelRatio(quality, window.innerWidth, window.innerHeight),
+  )
+  useEffect(() => {
+    const onResize = () =>
+      setRatio(pixelRatio(quality, window.innerWidth, window.innerHeight))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [quality])
 
   return (
+    <div
+      className="h-full w-full transition-opacity duration-1000 ease-out"
+      style={{ opacity: ready ? 1 : 0 }}
+    >
+      <Canvas
+        dpr={ratio * scale}
+        shadows="percentage"
+        frameloop={still ? 'demand' : 'never'}
+        camera={{ fov: 38, near: 0.5, far: 420, position: [10, 15, 29] }}
+        gl={{
+          antialias: false,
+          alpha: false,
+          stencil: false,
+          powerPreference: 'high-performance',
+        }}
+        onCreated={({ gl }) => setCanvas(gl.domElement)}
+      >
+        {!still && <Ticker />}
+        {!still && warm && (
+          <PerformanceMonitor
+            bounds={() => [40, 57]}
+            flipflops={4}
+            onIncline={() => setScale(Math.min(1, scale + 0.1))}
+            onDecline={() => {
+              if (scale > 0.65) setScale(Math.max(0.6, scale - 0.2))
+              else if (tier !== 'low') onTooSlow()
+            }}
+          />
+        )}
+        <World
+          key={tier}
+          quality={quality}
+          still={still}
+          onReady={() => setReady(true)}
+        />
+      </Canvas>
+    </div>
+  )
+}
+
+/**
+ * Background of the page. Runs the real-time world where the GPU can carry it
+ * and falls back to the pre-rendered frame sequence everywhere else.
+ */
+export function WorldCanvas() {
+  const [mode, setMode] = useState<Mode>({ kind: 'detecting' })
+
+  useEffect(() => {
+    const tier = detectTier()
+    setMode(tier ? { kind: 'live', tier } : { kind: 'frames' })
+  }, [])
+
+  const [fail] = useState(() => () => setMode({ kind: 'frames' }))
+
+  if (mode.kind === 'frames') return <FramePlayer />
+  return (
     <div className="fixed inset-0 z-0 bg-background" aria-hidden="true">
-      <canvas ref={canvasRef} className="block h-full w-full object-cover" />
-      
-      {/* Sleek CSS-based loading overlay for when frames are still caching */}
-      {!isReady && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/95 transition-opacity duration-500 z-50">
-          <div className="relative h-1 w-48 bg-muted overflow-hidden rounded-full">
-            <div 
-              className="h-full bg-primary transition-all duration-300 ease-out"
-              style={{ width: `${(loadedCount / FRAME_COUNT) * 100}%` }}
-            />
-          </div>
-          <span className="mt-3 text-xs tracking-widest text-muted-foreground uppercase font-mono">
-            Loading Experience {Math.round((loadedCount / FRAME_COUNT) * 100)}%
-          </span>
-        </div>
+      {mode.kind === 'live' && (
+        <SceneBoundary onError={fail}>
+          <LiveWorld
+            key={mode.tier}
+            tier={mode.tier}
+            onFail={fail}
+            onTooSlow={() =>
+              setMode({ kind: 'live', tier: lowerTier(mode.tier) })
+            }
+          />
+        </SceneBoundary>
       )}
     </div>
   )

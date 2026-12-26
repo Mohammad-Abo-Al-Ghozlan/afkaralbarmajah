@@ -21,17 +21,21 @@ A state-of-the-art 3D interactive web application built with **Next.js**, **Reac
 
 ## 📁 Key Features & Components
 
-- **`components/world/world-canvas.tsx`**: Main entry canvas wrapper configured for responsive 3D viewport rendering.
-- **`components/world/camera-rig.tsx`**: Procedural camera rig system that aligns view angles to user scroll position and mouse movements.
-- **`components/world/particles.tsx`**: High-performance interactive background particle systems.
-- **`components/world/buildings.tsx` & `ground.tsx`**: Custom 3D mesh architectures representing the interactive digital world environment.
+- **`components/world/world-canvas.tsx`**: Picks a quality tier for the device and mounts the live scene. Falls back to `frame-player.tsx` (JPEG sequence) without WebGL2 or on software rendering.
+- **`components/world/shots.ts`**: One entry per page section: camera, lighting, city power and colour grade. Start here to art-direct a scene.
+- **`components/world/director.tsx`**: Blends the shots from the scroll position and drives the camera and shared uniforms.
+- **`components/world/engine.tsx`, `city.tsx`**: Procedural, instanced geometry for the machine and the district.
+- **`components/world/textures.ts`, `materials.ts`**: PBR texture sets baked on the GPU at start-up, and the materials that use them.
+- **`components/world/floor.tsx`**: Wet paving with planar reflections.
+- **`components/world/volumetric-effect.ts`, `grade-effect.ts`**: Raymarched light shafts and the final colour grade.
+- **`components/world/quality.ts`**: Tier settings. Append `?quality=low|medium|high|off` to the URL to force one.
 - **`components/smooth-scroll.tsx` & `lib/scroll-engine.ts`**: Lenis smooth scroll integrations synced with GSAP.
 
 ## 🛠️ Getting Started
 
 ### Prerequisites
 
-Make sure you have Node.js and one of the package managers (`npm`, `pnpm`, or `yarn`) installed.
+Node.js 20 or newer with `npm`. Commit only `package-lock.json`: a second lockfile makes Vercel install from whichever one is out of date.
 
 ### Installation
 
@@ -43,15 +47,11 @@ Make sure you have Node.js and one of the package managers (`npm`, `pnpm`, or `y
 
 2. Install dependencies:
    ```bash
-   pnpm install
-   # or
    npm install
    ```
 
 3. Run the development server:
    ```bash
-   pnpm dev
-   # or
    npm run dev
    ```
 
