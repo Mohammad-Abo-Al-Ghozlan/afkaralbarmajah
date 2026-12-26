@@ -2,8 +2,8 @@
 
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { PerformanceMonitor } from '@react-three/drei'
 import { FramePlayer } from './frame-player'
+import { Governor } from './governor'
 import {
   detectTier,
   lowerTier,
@@ -119,13 +119,11 @@ function LiveWorld({
       >
         {!still && <Ticker />}
         {!still && warm && (
-          <PerformanceMonitor
-            bounds={() => [40, 57]}
-            flipflops={4}
-            onIncline={() => setScale(Math.min(1, scale + 0.1))}
-            onDecline={() => {
-              if (scale > 0.65) setScale(Math.max(0.6, scale - 0.2))
-              else if (tier !== 'low') onTooSlow()
+          <Governor
+            scale={scale}
+            onScale={setScale}
+            onTooSlow={() => {
+              if (tier !== 'low') onTooSlow()
             }}
           />
         )}
