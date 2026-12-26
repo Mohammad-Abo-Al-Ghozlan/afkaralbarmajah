@@ -10,18 +10,27 @@ import {
 } from 'framer-motion'
 import type { ReactNode } from 'react'
 
+const SCRIMS = {
+  none: '',
+  start:
+    'bg-background/65 md:bg-transparent md:bg-linear-to-r from-background/90 via-background/60 to-transparent md:rtl:bg-linear-to-l',
+  center:
+    'bg-background/50 md:bg-transparent md:bg-[radial-gradient(ellipse_58%_62%_at_50%_50%,rgba(5,5,5,0.78),rgba(5,5,5,0.5)_55%,transparent)]',
+}
+
 export function Section({
   id,
   children,
   className = '',
   align = 'center',
-  scrim = false,
+  scrim = 'none',
 }: {
   id: string
   children: ReactNode
   className?: string
   align?: 'center' | 'start' | 'end'
-  scrim?: boolean
+  /** Darkens the 3D world behind the copy: from the text side, or centred. */
+  scrim?: keyof typeof SCRIMS
 }) {
   const justify =
     align === 'center'
@@ -34,14 +43,10 @@ export function Section({
       id={id}
       className={`relative flex min-h-screen w-full flex-col ${justify} px-6 py-28 md:px-12 lg:px-20 ${className}`}
     >
-      {scrim && (
+      {scrim !== 'none' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 backdrop-blur-md"
-          style={{
-            background:
-              'radial-gradient(ellipse 100% 100% at 50% 50%, rgba(5,5,5,0.9), rgba(5,5,5,0.6) 60%, rgba(5,5,5,0.2) 100%)',
-          }}
+          className={`pointer-events-none absolute inset-0 z-0 ${SCRIMS[scrim]}`}
         />
       )}
       <div className="relative z-10 mx-auto w-full max-w-7xl">{children}</div>

@@ -1,0 +1,149 @@
+import * as THREE from 'three'
+import type { SurfaceMaps } from './textures'
+import { uniforms } from './director'
+
+/**
+ * Box projection in object space, scaled by each instance's size. One unit cube
+ * can then be stretched into thousands of parts with constant texel density.
+ */
+const BOX_UV = /* glsl */ `
+  #include <uv_vertex>
+  {
+    vec3 boxScale = vec3(1.0);
+    float boxSeed = 0.0;
+    #ifdef USE_INSTANCING
+      boxScale = vec3(
+        length(instanceMatrix[0].xyz),
+        length(instanceMatrix[1].xyz),
+        length(instanceMatrix[2].xyz)
+      );
+      boxSeed = aSeed;
+    #endif
+    vec3 bp = position * boxScale;
+    vec3 bn = abs(normal);
+    vec2 buv = bn.y > max(bn.x, bn.z) ? bp.xz : (bn.x > bn.z ? bp.zy : bp.xy);
+    buv = buv * uTile + floor(boxSeed * 64.0) * vec2(0.125, 0.3125);
+    vMapUv = buv;
+    vNormalMapUv = buv;
+    vRoughnessMapUv = buv;
+    vMetalnessMapUv = buv;
+    vAoMapUv = buv;
+    #ifdef USE_EMISSIVEMAP
+      vEmissiveMapUv = buv;
+    #endif
+  }
+`
+
+type Shader = Parameters<THREE.Material['onBeforeCompile']>[0]
+
+/**
+ * Specular anti-aliasing. Averaged normals get shorter in the lower mips, and
+ * that lost length is turned into roughness instead of sparkling highlights.
+ */
+export function addSpecularAA(shader: Shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <roughnessmap_fragment>',
+    /* glsl */ `#include <roughnessmap_fragment>
+      {
+        vec3 averaged = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+        float spread = 1.0 - min(length(averaged), 1.0);
+        roughnessFactor =
+          sqrt(min(roughnessFactor * roughnessFactor + spread * 1.6, 1.0));
+      }`,
+  )
+}
+
+function pbr(maps: SurfaceMaps, params: THREE.MeshStandardMaterialParameters) {
+  return new THREE.MeshStandardMaterial({
+    map: maps.map,
+    normalMap: maps.normalMap,
+    aoMap: maps.ormMap,
+    roughnessMap: maps.ormMap,
+    metalnessMap: maps.ormMap,
+    roughness: 1,
+    metalness: 1,
+    ...params,
+  })
+}
+
+/** Armour plating for instanced boxes. `tile` is texture repeats per unit. */
+export function createPlateMaterial(maps: SurfaceMaps, tile = 0.3) {
+  const material = pbr(maps, {})
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTile = { value: tile }
+    shader.vertexShader =
+      'attribute float aSeed;\nuniform float uTile;\n' +
+      shader.vertexShader.replace('#include <uv_vertex>', BOX_UV)
+    addSpecularAA(shader)
+  }
+  material.customProgramCacheKey = () => 'afkar-plate'
+  return material
+}
+
+/** Plating for lathed parts, whose UVs are already in metric space. */
+export function createHullMaterial(
+  maps: SurfaceMaps,
+  params: THREE.MeshStandardMaterialParameters = {},
+) {
+  const material = pbr(maps, params)
+  material.onBeforeCompile = addSpecularAA
+  material.customProgramCacheKey = () => 'afkar-hull'
+  return material
+}
+
+/** Tower skin: windows switch on in order as the city gains power. */
+export function createFacadeMaterial(maps: SurfaceMaps, tile = 1 / 9) {
+  const material = pbr(maps, {
+    emissive: '#ffffff',
+    emissiveMap: maps.emissiveMap,
+  })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTile = { value: tile }
+    shader.uniforms.uPower = uniforms.uPower
+    shader.uniforms.uTime = uniforms.uTime
+    shader.vertexShader =
+      `attribute float aSeed;
+       attribute float aOrder;
+       uniform float uTile;
+       varying float vOrder;
+       varying float vWall;
+      ` +
+      shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        BOX_UV +
+          'vOrder = aOrder;\n vWall = 1.0 - step(0.5, abs(normal.y));',
+      )
+    shader.fragmentShader =
+      `uniform float uPower;
+       uniform float uTime;
+       varying float vOrder;
+       varying float vWall;
+      ` +
+      shader.fragmentShader
+        // roofs are plain and matte; the window relief belongs on the walls
+        .replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          vec3 flatNormal = normal;
+          #include <normal_fragment_maps>
+          normal = normalize(mix(flatNormal, normal, mix(0.12, 1.0, vWall)));
+          roughnessFactor = mix(0.82, roughnessFactor, vWall);
+          diffuseColor.rgb = mix(vec3(0.05, 0.055, 0.065), diffuseColor.rgb, vWall);`,
+        )
+        .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `
+          vec3 wnd = texture2D(emissiveMap, vEmissiveMapUv).rgb;
+          float lit = smoothstep(vOrder, vOrder + 0.22, uPower);
+          float on = wnd.r * smoothstep(wnd.g - 0.05, wnd.g + 0.05, lit * 0.4);
+          vec3 tint = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.78, 0.5), wnd.b);
+          tint = mix(tint, vec3(0.35, 0.85, 1.0), step(0.955, wnd.b));
+          totalEmissiveRadiance =
+            tint * on * vWall * (0.3 + 2.4 * wnd.b * wnd.b);
+        `,
+      )
+    addSpecularAA(shader)
+  }
+  material.customProgramCacheKey = () => 'afkar-facade'
+  return material
+}

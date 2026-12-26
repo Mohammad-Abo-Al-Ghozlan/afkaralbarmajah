@@ -25,7 +25,7 @@ export function SceneAwakening() {
   const { t } = useI18n()
   const { awakening: a } = t
   return (
-    <Section id="awakening" align="center" className="text-center">
+    <Section id="awakening" align="center" className="text-center" scrim="center">
       <div className="flex flex-col items-center">
         <Rise delay={0.1}>
           <span className="font-mono text-xs tracking-luxe uppercase text-gold/80">
@@ -43,13 +43,13 @@ export function SceneAwakening() {
           <WordReveal
             as="span"
             text={a.line2}
-            className="gold-text block"
+            className="block" wordClassName="gold-text"
             delay={0.7}
           />
         </h1>
 
         <Rise delay={1.2} className="mt-10 max-w-xl">
-          <p className="text-pretty text-base leading-relaxed text-muted-foreground md:text-lg">
+          <p className="text-pretty text-base leading-relaxed text-foreground/75 md:text-lg">
             {a.body}
           </p>
         </Rise>
@@ -80,7 +80,7 @@ export function SceneChaos() {
   const { t } = useI18n()
   const { chaos: c } = t
   return (
-    <Section id="problem" align="start">
+    <Section id="problem" align="start" scrim="start">
       <div className="max-w-3xl">
         <Eyebrow index="01" label={c.eyebrow} />
         <h2 className="mt-8 text-balance text-3xl font-semibold leading-[1.08] tracking-tight sm:text-5xl md:text-6xl">
@@ -89,11 +89,12 @@ export function SceneChaos() {
           <WordReveal
             as="span"
             text={c.line3}
-            className="gold-text mt-2 block"
+            className="mt-2 block"
+            wordClassName="gold-text"
           />
         </h2>
         <Rise delay={0.2} className="mt-10 max-w-xl">
-          <p className="text-pretty text-base leading-relaxed text-muted-foreground md:text-lg">
+          <p className="text-pretty text-base leading-relaxed text-foreground/75 md:text-lg">
             {c.body}
           </p>
         </Rise>
@@ -115,16 +116,16 @@ export function SceneModernization() {
   const { t } = useI18n()
   const { modernization: m } = t
   return (
-    <Section id="shift" align="center" className="text-center">
+    <Section id="shift" align="center" className="text-center" scrim="center">
       <Eyebrow index="02" label={m.eyebrow} className="justify-center" />
       <h2 className="mt-8 text-balance text-5xl font-semibold leading-none tracking-tight sm:text-7xl md:text-8xl">
         <WordReveal as="span" text={m.line1} className="block" />
         <WordReveal as="span" text={m.line2} className="block" delay={0.15} />
-        <WordReveal as="span" text={m.line3} className="gold-text block" delay={0.3} />
+        <WordReveal as="span" text={m.line3} className="block" wordClassName="gold-text" delay={0.3} />
       </h2>
 
       <Rise delay={0.3} className="mx-auto mt-10 max-w-xl">
-        <p className="text-pretty leading-relaxed text-muted-foreground md:text-lg">
+        <p className="text-pretty leading-relaxed text-foreground/75 md:text-lg">
           {m.body}
         </p>
       </Rise>
@@ -148,7 +149,7 @@ export function SceneEngine() {
   const { engine: e } = t
   const [active, setActive] = useState(0)
   return (
-    <Section id="engine" align="center" scrim>
+    <Section id="engine" align="center" scrim="start">
       <Eyebrow index="03" label={e.eyebrow} />
       <h2 className="mt-8 max-w-4xl text-balance text-3xl font-semibold leading-[1.1] tracking-tight sm:text-5xl md:text-6xl">
         {e.heading}
@@ -166,10 +167,10 @@ export function SceneEngine() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.4 }}
             transition={{ duration: 0.8, ease: EASE, delay: i * 0.08 }}
-            className="group relative block w-full border-b border-gold/15 py-7 text-left"
+            className="group relative block w-full border-b border-gold/15 py-7 text-start"
           >
             <span
-              className={`absolute inset-0 origin-left bg-gradient-to-r from-gold/12 to-transparent transition-transform duration-500 ${
+              className={`absolute inset-0 origin-left bg-gradient-to-r from-gold/12 to-transparent transition-transform duration-500 rtl:origin-right rtl:bg-gradient-to-l ${
                 active === i ? 'scale-x-100' : 'scale-x-0'
               }`}
             />
@@ -199,7 +200,7 @@ export function SceneEngine() {
               transition={{ duration: 0.45, ease: EASE }}
               className="relative overflow-hidden"
             >
-              <p className="max-w-2xl pl-10 pt-4 text-pretty leading-relaxed text-muted-foreground">
+              <p className="max-w-2xl ps-10 pt-4 text-pretty leading-relaxed text-foreground/75">
                 {s.desc}
               </p>
             </motion.div>
@@ -215,7 +216,7 @@ export function SceneProjects() {
   const { t } = useI18n()
   const { projects: p } = t
   return (
-    <Section id="work" align="start" scrim>
+    <Section id="work" align="start" scrim="start">
       <Eyebrow index="04" label={p.eyebrow} />
       <h2 className="mt-8 max-w-3xl text-balance text-3xl font-semibold leading-[1.1] tracking-tight sm:text-5xl md:text-6xl">
         {p.heading}
@@ -266,7 +267,7 @@ export function SceneCommand() {
   const { t } = useI18n()
   const { command: cmd } = t
   return (
-    <Section id="command" align="center" className="text-center" scrim>
+    <Section id="command" align="center" className="text-center" scrim="center">
       <Eyebrow index="05" label={cmd.eyebrow} className="justify-center" />
       <h2 className="mx-auto mt-8 max-w-4xl text-balance text-3xl font-semibold leading-[1.1] tracking-tight sm:text-5xl md:text-6xl">
         {cmd.heading1}{' '}
@@ -316,15 +317,15 @@ export function SceneFuture() {
   const { t } = useI18n()
   const { future: f } = t
   return (
-    <Section id="contact" align="center" className="text-center" scrim>
+    <Section id="contact" align="center" className="text-center" scrim="center">
       <Eyebrow index="06" label={f.eyebrow} className="justify-center" />
       <h2 className="mx-auto mt-10 max-w-5xl text-balance text-5xl font-semibold leading-[1.02] tracking-tight sm:text-7xl md:text-8xl lg:text-[7rem]">
         <WordReveal as="span" text={f.line1} className="block" />
-        <WordReveal as="span" text={f.line2} className="gold-text block" delay={0.2} />
+        <WordReveal as="span" text={f.line2} className="block" wordClassName="gold-text" delay={0.2} />
       </h2>
 
       <Rise delay={0.4} className="mx-auto mt-10 max-w-xl">
-        <p className="text-pretty leading-relaxed text-muted-foreground md:text-lg">
+        <p className="text-pretty leading-relaxed text-foreground/75 md:text-lg">
           {f.body}
         </p>
       </Rise>

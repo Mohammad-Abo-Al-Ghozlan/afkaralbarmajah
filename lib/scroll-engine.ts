@@ -25,10 +25,31 @@ export const scrollState = {
   pointerY: 0,
 }
 
-export function setProgress(progress: number, velocity = 0) {
+export function setProgress(progress: number, velocity = 0, scene?: number) {
   scrollState.progress = Math.min(1, Math.max(0, progress))
   scrollState.velocity = velocity
-  scrollState.scene = scrollState.progress * (SCENES.length - 1)
+  scrollState.scene = scene ?? scrollState.progress * (SCENES.length - 1)
+}
+
+/** Scroll range over which one section holds the screen. */
+export type SceneHold = { start: number; end: number }
+
+/**
+ * Continuous scene index for a scroll offset. A section taller than the
+ * viewport holds its scene while it scrolls through; the camera only travels
+ * between sections, so each shot stays in step with its copy.
+ */
+export function sceneAt(scroll: number, holds: SceneHold[]) {
+  if (holds.length === 0) return 0
+  for (let i = 0; i < holds.length; i++) {
+    const { start, end } = holds[i]
+    if (scroll <= end) {
+      if (scroll >= start || i === 0) return i
+      const from = holds[i - 1].end
+      return i - 1 + clamp01((scroll - from) / Math.max(1, start - from))
+    }
+  }
+  return holds.length - 1
 }
 
 /** Smooth ease used across the experience */

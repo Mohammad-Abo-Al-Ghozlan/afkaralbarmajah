@@ -2,7 +2,12 @@
 
 import { useEffect } from 'react'
 import Lenis from 'lenis'
-import { setProgress, scrollState } from '@/lib/scroll-engine'
+import {
+  sceneAt,
+  setProgress,
+  scrollState,
+  type SceneHold,
+} from '@/lib/scroll-engine'
 
 export function SmoothScroll({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -16,9 +21,24 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
       touchMultiplier: 1.4,
     })
 
+    let holds: SceneHold[] = []
+    let max = 0
+
+    function measure() {
+      const vh = window.innerHeight
+      max = document.documentElement.scrollHeight - vh
+      holds = Array.from(
+        document.querySelectorAll<HTMLElement>('main > section'),
+        (section) => {
+          const top = section.getBoundingClientRect().top + window.scrollY
+          const slack = Math.max(0, section.offsetHeight - vh)
+          return { start: Math.min(top, max), end: Math.min(top + slack, max) }
+        },
+      )
+    }
+
     function update(value: number) {
-      const max = document.documentElement.scrollHeight - window.innerHeight
-      setProgress(max > 0 ? value / max : 0, lenis.velocity)
+      setProgress(max > 0 ? value / max : 0, lenis.velocity, sceneAt(value, holds))
     }
 
     lenis.on('scroll', (e: { scroll: number; velocity: number }) => {
@@ -32,7 +52,14 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
     }
     raf = requestAnimationFrame(frame)
 
-    // initial
+    // Section heights change with language, fonts and accordions.
+    const observer = new ResizeObserver(() => {
+      measure()
+      update(window.scrollY)
+    })
+    observer.observe(document.body)
+    window.addEventListener('resize', measure)
+    measure()
     update(window.scrollY)
 
     function onPointer(e: PointerEvent) {
@@ -44,6 +71,8 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
     return () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('resize', measure)
+      observer.disconnect()
       lenis.destroy()
     }
   }, [])
