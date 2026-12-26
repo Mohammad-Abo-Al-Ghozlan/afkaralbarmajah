@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 import {
@@ -9,7 +9,7 @@ import {
   SMAA,
   ToneMapping,
 } from '@react-three/postprocessing'
-import { ToneMappingMode } from 'postprocessing'
+import { EffectAttribute, FXAAEffect, ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { City, planCity } from './city'
 import { Director, ENGINE_Y, live } from './director'
@@ -61,6 +61,17 @@ function StudioEnvironment() {
   )
 }
 
+/**
+ * FXAA reads its neighbours from the pass input, so it has to run in a pass of
+ * its own. The attribute stops the composer merging it with the other effects.
+ */
+class SeparateFXAA extends FXAAEffect {
+  constructor() {
+    super()
+    this.setAttributes(EffectAttribute.CONVOLUTION)
+  }
+}
+
 function Post({
   quality,
   light,
@@ -79,16 +90,18 @@ function Post({
     return effect
   }, [camera, light, quality])
   const grade = useMemo(() => new GradeEffect(), [])
+  const fxaa = useMemo(() => new SeparateFXAA(), [])
 
   useEffect(() => () => volumetric.dispose(), [volumetric])
   useEffect(() => () => grade.dispose(), [grade])
+  useEffect(() => () => fxaa.dispose(), [fxaa])
 
   useFrame(({ gl }) => {
     gl.toneMappingExposure = live.shot.exposure
   })
 
   return (
-    <EffectComposer multisampling={quality.msaa}>
+    <EffectComposer multisampling={quality.antialias === 'msaa' ? 4 : 0}>
       <primitive object={volumetric} />
       {/* threshold sits above lit surfaces, so only emissive parts bloom */}
       <Bloom
@@ -101,20 +114,21 @@ function Post({
       />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <primitive object={grade} />
-      {quality.msaa === 0 ? <SMAA /> : <></>}
+      {quality.antialias === 'smaa' ? <SMAA /> : <></>}
+      {quality.antialias === 'fxaa' ? <primitive object={fxaa} /> : <></>}
     </EffectComposer>
   )
 }
 
 /** Bakes the PBR texture sets once per context and releases them on unmount. */
-function useSurfaces(size: number) {
+function useSurfaces({ textureSize: size, anisotropy }: Quality) {
   const gl = useThree((s) => s.gl)
   const [surfaces, setSurfaces] = useState<Surfaces | null>(null)
   useEffect(() => {
-    const baked = bakeSurfaces(gl, size)
+    const baked = bakeSurfaces(gl, size, anisotropy)
     setSurfaces(baked)
     return () => baked.dispose()
-  }, [gl, size])
+  }, [gl, size, anisotropy])
   return surfaces
 }
 
@@ -140,7 +154,7 @@ export function World({
   still: boolean
   onReady: () => void
 }) {
-  const surfaces = useSurfaces(quality.textureSize)
+  const surfaces = useSurfaces(quality)
   const plan = useMemo(() => planCity(quality.cityRadius), [quality])
   const light = useMemo(
     () => createKeyLight(quality.shadowMapSize),
@@ -148,6 +162,16 @@ export function World({
   )
   const fill = useMemo(createFillLight, [])
   useEffect(() => () => light.dispose(), [light])
+
+  // Offset by one from the reflection, so the two never share a frame.
+  const frame = useRef(0)
+  useFrame(() => {
+    light.shadow.autoUpdate = live.still
+    // the first frames must draw it: materials sample the map from the start
+    light.shadow.needsUpdate =
+      frame.current < 2 || (frame.current + 1) % quality.updateInterval === 0
+    frame.current++
+  })
 
   return (
     <>

@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { LOT } from './city'
-import { uniforms } from './director'
-import { addSpecularAA } from './materials'
+import { live, uniforms } from './director'
+import { addSpecularAA, applyFlatAmbient } from './materials'
 import type { Quality } from './quality'
 import type { Surfaces } from './textures'
 
@@ -207,6 +207,7 @@ function createFloorMaterial(
           }`,
         )
     addSpecularAA(shader)
+    applyFlatAmbient(shader)
   }
   material.customProgramCacheKey = () => `afkar-floor-${taps}`
   return material
@@ -220,7 +221,7 @@ export function Floor({
   surfaces: Surfaces
   quality: Quality
 }) {
-  const { reflectionHeight, reflectionTaps } = quality
+  const { reflectionHeight, reflectionTaps, updateInterval } = quality
   const { mesh, reflection } = useMemo(() => {
     const reflection = new PlanarReflection(reflectionHeight)
     const geometry = new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2)
@@ -233,6 +234,8 @@ export function Floor({
       createFloorMaterial(surfaces, reflection, reflectionTaps),
     )
     mesh.receiveShadow = true
+    // most expensive surface, so let everything else occlude it first
+    mesh.renderOrder = 2
     return { mesh, reflection }
   }, [surfaces, reflectionHeight, reflectionTaps])
 
@@ -246,7 +249,10 @@ export function Floor({
   )
 
   // After every component has moved its objects (0), before the composer (1).
+  // Skipped frames stay stable: the lookup matrix belongs to the last render.
+  const frame = useRef(0)
   useFrame(({ gl, scene, camera, size }) => {
+    if (!live.still && frame.current++ % updateInterval !== 0) return
     reflection.resize(size.width / size.height)
     reflection.render(gl, scene, camera as THREE.PerspectiveCamera, mesh)
   }, 0.5)

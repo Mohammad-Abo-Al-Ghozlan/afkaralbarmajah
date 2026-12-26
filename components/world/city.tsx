@@ -132,6 +132,9 @@ export function planCity(radius: number): CityPlan {
       }
     }
   }
+  // Every shot looks towards -z, so drawing near rows first lets the depth
+  // test reject most of the city behind them.
+  blocks.sort((a, b) => b.z - a.z)
   return { blocks, strips, towers }
 }
 
@@ -196,16 +199,20 @@ function createStripMaterial() {
 export function City({
   plan,
   surfaces,
+  quality,
 }: {
   plan: CityPlan
   surfaces: Surfaces
   quality: Quality
 }) {
   const city = useMemo(() => {
-    const facade = createFacadeMaterial(surfaces.facade)
+    const facade = createFacadeMaterial(
+      surfaces.facade,
+      quality.tier === 'high',
+    )
     const strip = createStripMaterial()
     const towers = instanceBlocks(plan.blocks, unitBlock(), facade)
-    towers.receiveShadow = true
+    towers.renderOrder = 1
     const strips = instanceBlocks(plan.strips, unitBlock(), strip)
     return {
       towers,
@@ -219,7 +226,7 @@ export function City({
         strip.dispose()
       },
     }
-  }, [plan, surfaces])
+  }, [plan, surfaces, quality])
   useEffect(() => () => city.dispose(), [city])
 
   return (

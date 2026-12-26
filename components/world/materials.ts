@@ -53,6 +53,18 @@ export function addSpecularAA(shader: Shader) {
   )
 }
 
+/**
+ * Swaps image-based lighting for a constant night-sky ambient. Sampling the
+ * environment is the priciest part of the PBR shader, and it is wasted where
+ * reflections are replaced (floor) or too distant to read (city).
+ */
+export function applyFlatAmbient(shader: Shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <lights_fragment_maps>',
+    'irradiance += vec3(0.075, 0.095, 0.13);',
+  )
+}
+
 function pbr(maps: SurfaceMaps, params: THREE.MeshStandardMaterialParameters) {
   return new THREE.MeshStandardMaterial({
     map: maps.map,
@@ -92,7 +104,11 @@ export function createHullMaterial(
 }
 
 /** Tower skin: windows switch on in order as the city gains power. */
-export function createFacadeMaterial(maps: SurfaceMaps, tile = 1 / 9) {
+export function createFacadeMaterial(
+  maps: SurfaceMaps,
+  reflective: boolean,
+  tile = 1 / 9,
+) {
   const material = pbr(maps, {
     emissive: '#ffffff',
     emissiveMap: maps.emissiveMap,
@@ -143,7 +159,8 @@ export function createFacadeMaterial(maps: SurfaceMaps, tile = 1 / 9) {
         `,
       )
     addSpecularAA(shader)
+    if (!reflective) applyFlatAmbient(shader)
   }
-  material.customProgramCacheKey = () => 'afkar-facade'
+  material.customProgramCacheKey = () => `afkar-facade-${reflective}`
   return material
 }

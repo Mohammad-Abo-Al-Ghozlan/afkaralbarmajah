@@ -246,6 +246,7 @@ const fragment = (glsl: string) => /* glsl */ `
 export function bakeSurfaces(
   renderer: THREE.WebGLRenderer,
   size: number,
+  maxAnisotropy: number,
 ): Surfaces {
   const scene = new THREE.Scene()
   const camera = new THREE.Camera()
@@ -253,7 +254,10 @@ export function bakeSurfaces(
   quad.frustumCulled = false
   scene.add(quad)
 
-  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  const anisotropy = Math.min(
+    maxAnisotropy,
+    renderer.capabilities.getMaxAnisotropy(),
+  )
   const targets: THREE.WebGLRenderTarget[] = []
   const previous = renderer.getRenderTarget()
 

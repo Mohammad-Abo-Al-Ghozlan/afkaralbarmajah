@@ -15,18 +15,20 @@ export type Quality = {
   /** planar reflection height in px, and blur taps in the floor shader */
   reflectionHeight: number
   reflectionTaps: number
+  /** redraw the reflection and the shadow map every n-th frame */
+  updateInterval: number
   shadowMapSize: number
   /** raymarch steps and buffer scale for the volumetric light */
   volumetricSteps: number
   volumetricScale: number
-  /** MSAA samples; 0 falls back to SMAA */
-  msaa: number
+  antialias: 'fxaa' | 'smaa' | 'msaa'
+  anisotropy: number
 }
 
 export const QUALITY: Record<Tier, Quality> = {
   low: {
     tier: 'low',
-    megapixels: 1.2,
+    megapixels: 1,
     textureSize: 512,
     cityRadius: 7,
     plateDensity: 0.55,
@@ -34,10 +36,12 @@ export const QUALITY: Record<Tier, Quality> = {
     links: 14,
     reflectionHeight: 256,
     reflectionTaps: 1,
+    updateInterval: 2,
     shadowMapSize: 512,
     volumetricSteps: 14,
     volumetricScale: 0.4,
-    msaa: 0,
+    antialias: 'fxaa',
+    anisotropy: 2,
   },
   medium: {
     tier: 'medium',
@@ -49,10 +53,12 @@ export const QUALITY: Record<Tier, Quality> = {
     links: 24,
     reflectionHeight: 432,
     reflectionTaps: 4,
+    updateInterval: 2,
     shadowMapSize: 1024,
     volumetricSteps: 18,
     volumetricScale: 0.5,
-    msaa: 0,
+    antialias: 'smaa',
+    anisotropy: 4,
   },
   high: {
     tier: 'high',
@@ -64,15 +70,18 @@ export const QUALITY: Record<Tier, Quality> = {
     links: 34,
     reflectionHeight: 720,
     reflectionTaps: 6,
+    updateInterval: 1,
     shadowMapSize: 2048,
     volumetricSteps: 28,
     volumetricScale: 0.5,
-    msaa: 4,
+    antialias: 'msaa',
+    anisotropy: 8,
   },
 }
 
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render/i
-const INTEGRATED_GPU = /intel|mali|adreno|powervr|videocore/i
+const ENTRY_GPU = /\b(u?hd) graphics|mali-[gt]?[0-9]{2}\b|videocore|powervr/i
+const INTEGRATED_GPU = /intel|mali|adreno|radeon\(tm\) graphics|vega/i
 
 function readRenderer(): string | null {
   const canvas = document.createElement('canvas')
@@ -108,7 +117,7 @@ export function detectTier(): Tier | null {
   if (window.matchMedia('(pointer: coarse)').matches) {
     return cores >= 8 ? 'medium' : 'low'
   }
-  if (cores <= 4) return 'low'
+  if (cores <= 4 || ENTRY_GPU.test(renderer)) return 'low'
   return INTEGRATED_GPU.test(renderer) ? 'medium' : 'high'
 }
 
