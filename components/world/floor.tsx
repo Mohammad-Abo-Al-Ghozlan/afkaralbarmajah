@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { LOT } from './city'
 import { live, uniforms } from './director'
-import { addSpecularAA, applyFlatAmbient } from './materials'
+import { finishPbrShader, applyFlatAmbient } from './materials'
 import type { Quality } from './quality'
 import type { Surfaces } from './textures'
 
@@ -206,7 +206,7 @@ function createFloorMaterial(
               mirrored * fresnel * mix(1.0, 0.4, gloss) * 1.15;
           }`,
         )
-    addSpecularAA(shader)
+    finishPbrShader(shader)
     applyFlatAmbient(shader)
   }
   material.customProgramCacheKey = () => `afkar-floor-${taps}`

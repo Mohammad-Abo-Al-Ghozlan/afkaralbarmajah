@@ -36,21 +36,60 @@ const BOX_UV = /* glsl */ `
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0]
 
+/** three's own shader chunk, reading a texel we already fetched. */
+function chunkWith(
+  name: 'metalnessmap_fragment' | 'normal_fragment_maps' | 'aomap_fragment',
+  sample: string,
+  texel: string,
+) {
+  const chunk = THREE.ShaderChunk[name]
+  if (!chunk.includes(sample)) {
+    console.warn(`[world] ${name} changed in three, using it unpatched`)
+  }
+  return chunk.replaceAll(sample, texel)
+}
+
 /**
- * Specular anti-aliasing. Averaged normals get shorter in the lower mips, and
- * that lost length is turned into roughness instead of sparkling highlights.
+ * Applied last to every PBR material.
+ * - AO, roughness and metalness share one texture and the normal is needed
+ *   twice, so each texture is fetched once instead of three and two times.
+ * - Specular anti-aliasing: averaged normals get shorter in the lower mips, and
+ *   that lost length becomes roughness instead of sparkling highlights.
  */
-export function addSpecularAA(shader: Shader) {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <roughnessmap_fragment>',
-    /* glsl */ `#include <roughnessmap_fragment>
+export function finishPbrShader(shader: Shader) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <roughnessmap_fragment>',
+      /* glsl */ `
+      vec4 ormTexel = texture2D(roughnessMap, vRoughnessMapUv);
+      vec4 normalTexel = texture2D(normalMap, vNormalMapUv);
+      float roughnessFactor = roughness * ormTexel.g;
       {
-        vec3 averaged = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-        float spread = 1.0 - min(length(averaged), 1.0);
+        float spread = 1.0 - min(length(normalTexel.xyz * 2.0 - 1.0), 1.0);
         roughnessFactor =
           sqrt(min(roughnessFactor * roughnessFactor + spread * 1.6, 1.0));
       }`,
-  )
+    )
+    .replace(
+      '#include <metalnessmap_fragment>',
+      chunkWith(
+        'metalnessmap_fragment',
+        'texture2D( metalnessMap, vMetalnessMapUv )',
+        'ormTexel',
+      ),
+    )
+    .replace(
+      '#include <normal_fragment_maps>',
+      chunkWith(
+        'normal_fragment_maps',
+        'texture2D( normalMap, vNormalMapUv )',
+        'normalTexel',
+      ),
+    )
+    .replace(
+      '#include <aomap_fragment>',
+      chunkWith('aomap_fragment', 'texture2D( aoMap, vAoMapUv )', 'ormTexel'),
+    )
 }
 
 /**
@@ -86,7 +125,7 @@ export function createPlateMaterial(maps: SurfaceMaps, tile = 0.3) {
     shader.vertexShader =
       'attribute float aSeed;\nuniform float uTile;\n' +
       shader.vertexShader.replace('#include <uv_vertex>', BOX_UV)
-    addSpecularAA(shader)
+    finishPbrShader(shader)
   }
   material.customProgramCacheKey = () => 'afkar-plate'
   return material
@@ -98,7 +137,7 @@ export function createHullMaterial(
   params: THREE.MeshStandardMaterialParameters = {},
 ) {
   const material = pbr(maps, params)
-  material.onBeforeCompile = addSpecularAA
+  material.onBeforeCompile = finishPbrShader
   material.customProgramCacheKey = () => 'afkar-hull'
   return material
 }
@@ -158,7 +197,7 @@ export function createFacadeMaterial(
             tint * on * vWall * (0.3 + 2.4 * wnd.b * wnd.b);
         `,
       )
-    addSpecularAA(shader)
+    finishPbrShader(shader)
     if (!reflective) applyFlatAmbient(shader)
   }
   material.customProgramCacheKey = () => `afkar-facade-${reflective}`

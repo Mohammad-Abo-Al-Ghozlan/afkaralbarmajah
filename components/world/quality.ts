@@ -28,7 +28,7 @@ export type Quality = {
 export const QUALITY: Record<Tier, Quality> = {
   low: {
     tier: 'low',
-    megapixels: 1,
+    megapixels: 0.85,
     textureSize: 512,
     cityRadius: 7,
     plateDensity: 0.55,
