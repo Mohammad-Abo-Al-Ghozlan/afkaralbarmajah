@@ -15,7 +15,7 @@ const SCRIMS = {
   start:
     'bg-background/65 md:bg-transparent md:bg-linear-to-r from-background/90 via-background/60 to-transparent md:rtl:bg-linear-to-l',
   center:
-    'bg-background/50 md:bg-transparent md:bg-[radial-gradient(ellipse_58%_62%_at_50%_50%,rgba(5,5,5,0.78),rgba(5,5,5,0.5)_55%,transparent)]',
+    'bg-background/50 md:bg-transparent md:bg-[radial-gradient(ellipse_58%_62%_at_50%_50%,rgba(5,5,5,0.66),rgba(5,5,5,0.42)_55%,transparent)]',
 }
 
 export function Section({

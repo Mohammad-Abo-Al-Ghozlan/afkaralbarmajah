@@ -1,7 +1,7 @@
 'use client'
 
 import { Component, useEffect, useState, type ReactNode } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
 import { FramePlayer } from './frame-player'
 import {
@@ -32,6 +32,32 @@ class SceneBoundary extends Component<
   }
 }
 
+/** Shortest gap between frames: 60 Hz runs in full, 120-165 Hz at half rate. */
+const MIN_FRAME_MS = 11
+/** Start-up work would read as a slow GPU, so judge speed only after this. */
+const WARM_UP_MS = 4000
+
+/**
+ * Drives the scene at 60-90 fps. On high-refresh displays an uncapped loop
+ * saturates integrated GPUs and leaves nothing for the browser's compositor.
+ */
+function Ticker() {
+  const advance = useThree((s) => s.advance)
+  useEffect(() => {
+    let handle = 0
+    let last = 0
+    const tick = (time: number) => {
+      handle = requestAnimationFrame(tick)
+      if (time - last < MIN_FRAME_MS) return
+      last = time
+      advance(time / 1000)
+    }
+    handle = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(handle)
+  }, [advance])
+  return null
+}
+
 function LiveWorld({
   tier,
   onFail,
@@ -47,6 +73,7 @@ function LiveWorld({
   )
   const [scale, setScale] = useState(1)
   const [ready, setReady] = useState(false)
+  const [warm, setWarm] = useState(false)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
 
   // A lost context takes the baked textures with it, so hand over cleanly.
@@ -55,6 +82,12 @@ function LiveWorld({
     canvas.addEventListener('webglcontextlost', onFail)
     return () => canvas.removeEventListener('webglcontextlost', onFail)
   }, [canvas, onFail])
+
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => setWarm(true), WARM_UP_MS)
+    return () => clearTimeout(timer)
+  }, [ready])
 
   const [ratio, setRatio] = useState(() =>
     pixelRatio(quality, window.innerWidth, window.innerHeight),
@@ -74,7 +107,7 @@ function LiveWorld({
       <Canvas
         dpr={ratio * scale}
         shadows="percentage"
-        frameloop={still ? 'demand' : 'always'}
+        frameloop={still ? 'demand' : 'never'}
         camera={{ fov: 38, near: 0.5, far: 420, position: [10, 15, 29] }}
         gl={{
           antialias: false,
@@ -84,10 +117,12 @@ function LiveWorld({
         }}
         onCreated={({ gl }) => setCanvas(gl.domElement)}
       >
-        {!still && ready && (
+        {!still && <Ticker />}
+        {!still && warm && (
           <PerformanceMonitor
-            bounds={() => [42, 58]}
-            flipflops={3}
+            bounds={() => [40, 57]}
+            flipflops={4}
+            onIncline={() => setScale(Math.min(1, scale + 0.1))}
             onDecline={() => {
               if (scale > 0.65) setScale(Math.max(0.6, scale - 0.2))
               else if (tier !== 'low') onTooSlow()
